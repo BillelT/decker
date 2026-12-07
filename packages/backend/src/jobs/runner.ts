@@ -87,7 +87,7 @@ export async function runExportJob(
     const isTemplate = doc.kind === 'template' || !!doc.theme;
 
     if (!presentationId) {
-      const created = await createPresentation(accessToken, doc.presentationTitle, doc.slideSize);
+      const created = await createPresentation(accessToken, doc.presentationTitle, doc.slideSize, { importCustomPageSize: !isTemplate });
       presentationId = created.presentationId;
       const actual = created.pageSizePt;
       if (actual && (Math.abs(actual.widthPt - doc.slideSize.widthPt) > 0.5 || Math.abs(actual.heightPt - doc.slideSize.heightPt) > 0.5)) {

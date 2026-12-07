@@ -1,5 +1,6 @@
 import type { RequestBatch, SlidesRequest } from '../mapper/index.js';
 import type { LayoutPlaceholder, NativeLayout } from '../mapper/templateLayouts.js';
+import { buildBlankPptx } from './blankPptx.js';
 
 const API_BASE = 'https://slides.googleapis.com/v1';
 const RETRYABLE_STATUS = new Set([429, 500, 503]);
@@ -68,10 +69,74 @@ async function callApi<T>(accessToken: string, path: string, init: RequestInit =
 /** Taille de repli d'un placeholder sans taille déclarée (1 pouce, en EMU) : n'arrive pas en pratique. */
 const EMU_DEFAULT = 914400;
 
+const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+const DRIVE_FILE_URL = 'https://www.googleapis.com/drive/v3/files';
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const SLIDES_MIME = 'application/vnd.google-apps.presentation';
+
+/** Vrai quand la page demandée s'écarte du 16:9 que Slides crée par défaut. */
+function needsCustomPageSize(size: { widthPt: number; heightPt: number }): boolean {
+  return Math.abs(size.widthPt * 9 - size.heightPt * 16) / (size.heightPt * 16) > 0.005;
+}
+
+/**
+ * Crée une présentation Slides vierge à la taille voulue : Drive convertit un
+ * .pptx importé en Slides en gardant sa taille de page, ce que
+ * `presentations.create` ne sait pas faire. Le fichier appartient à l'app, le
+ * scope `drive.file` suffit. Renvoie l'id de la présentation créée.
+ */
+async function importBlankPresentation(accessToken: string, title: string, size: { widthPt: number; heightPt: number }): Promise<string> {
+  const boundary = `decker-${Math.random().toString(36).slice(2)}`;
+  const metadata = JSON.stringify({ name: title, mimeType: SLIDES_MIME });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${PPTX_MIME}\r\n\r\n`),
+    buildBlankPptx(size.widthPt, size.heightPt),
+    Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  return withRetry(async () => {
+    const res = await fetch(DRIVE_UPLOAD_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body,
+    });
+    if (!res.ok) {
+      const detail = ((await res.json().catch(() => undefined)) as { error?: { message?: string } } | undefined)?.error?.message;
+      throw new SlidesApiError(detail ? `Drive API ${res.status} on import: ${detail}` : `Drive API ${res.status} on import`, res.status, undefined);
+    }
+    const { id } = (await res.json()) as { id?: string };
+    if (!id) throw new SlidesApiError('Drive API import returned no file id', res.status, undefined);
+    return id;
+  }, (status) => RETRYABLE_STATUS.has(status));
+}
+
+/** Import Drive puis lecture de la présentation ; `undefined` (et nettoyage) au moindre échec. */
+async function tryImportWithPageSize<T extends { slides: { objectId: string }[]; masters: unknown[] }>(
+  accessToken: string,
+  title: string,
+  size: { widthPt: number; heightPt: number },
+): Promise<T | undefined> {
+  let fileId: string | undefined;
+  try {
+    fileId = await importBlankPresentation(accessToken, title, size);
+    const body = await callApi<T>(accessToken, `/presentations/${fileId}`, { method: 'GET' });
+    if (body.slides.length === 0 || body.masters.length === 0) throw new Error('imported presentation has no slide or master');
+    return body;
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn(`[slides] custom page size import failed, using the default page: ${(err as Error).message}`);
+    if (fileId) {
+      // Meilleur effort : ne pas laisser une présentation vide orpheline dans le Drive.
+      await fetch(`${DRIVE_FILE_URL}/${fileId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${accessToken}` } }).catch(() => undefined);
+    }
+    return undefined;
+  }
+}
+
 export async function createPresentation(
   accessToken: string,
   title: string,
   pageSizePt?: { widthPt: number; heightPt: number },
+  options: { importCustomPageSize?: boolean } = {},
 ): Promise<{
   presentationId: string;
   firstSlideObjectId: string;
@@ -109,17 +174,28 @@ export async function createPresentation(
       shape?: { placeholder?: { type?: string; index?: number }; text?: { textElements?: { endIndex?: number }[] } };
     }[];
   };
-  const body = await callApi<{
+  type PresentationBody = {
     presentationId: string;
     slides: { objectId: string }[];
     masters: PageWithElements[];
     layouts?: PageWithElements[];
     pageSize?: { width?: { magnitude?: number; unit?: string }; height?: { magnitude?: number; unit?: string } };
-  }>(
-    accessToken,
-    '/presentations',
-    { method: 'POST', body: JSON.stringify({ title, ...(pageSize ? { pageSize } : {}) }) },
-  );
+  };
+  // Page de taille personnalisée : seule la conversion d'un .pptx par Drive
+  // la respecte (voir `importBlankPresentation`). Réservé au mode deck, dont
+  // les slides s'écrivent sur un layout vide ; en cas d'échec quel qu'il
+  // soit, on retombe sur la création native (page 16:9 + recalage du runner).
+  let body: PresentationBody | undefined;
+  if (options.importCustomPageSize && pageSizePt && needsCustomPageSize(pageSizePt) && !process.env.DISABLE_CUSTOM_PAGE_SIZE) {
+    body = await tryImportWithPageSize(accessToken, title, pageSizePt);
+  }
+  if (!body) {
+    body = await callApi<PresentationBody>(
+      accessToken,
+      '/presentations',
+      { method: 'POST', body: JSON.stringify({ title, ...(pageSize ? { pageSize } : {}) }) },
+    );
+  }
   // Placeholders par défaut du Master et des layouts ("Cliquez ici pour
   // modifier le style du titre du thème", "Premier niveau"…), à vider en
   // mode template (voir `clearMasterAndLayoutElements`).

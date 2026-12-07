@@ -91,6 +91,48 @@ describe('createPresentation', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('imports a blank pptx through Drive to get a custom page size, then reads the presentation', async () => {
+    const created = {
+      presentationId: 'p-import',
+      slides: [{ objectId: 's1' }],
+      masters: [{ objectId: 'm1' }],
+      pageSize: { width: { magnitude: 9144000, unit: 'EMU' }, height: { magnitude: 6858000, unit: 'EMU' } },
+    };
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { id: 'p-import' })).mockResolvedValueOnce(jsonResponse(200, created));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: true });
+
+    expect(String(fetchMock.mock.calls[0][0])).toContain('upload/drive/v3/files');
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/presentations/p-import');
+    expect(result.presentationId).toBe('p-import');
+    expect(result.pageSizePt).toEqual({ widthPt: 720, heightPt: 540 });
+  });
+
+  it('falls back to the default creation when the Drive import fails', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(403, { error: { message: 'Drive API has not been used' } }))
+      .mockResolvedValueOnce(jsonResponse(200, { presentationId: 'p-native', slides: [{ objectId: 's1' }], masters: [{ objectId: 'm1' }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: true });
+
+    expect(result.presentationId).toBe('p-native');
+    expect(String(fetchMock.mock.calls[1][0])).toContain('slides.googleapis.com/v1/presentations');
+  });
+
+  it('does not import for a 16:9 page', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { presentationId: 'p1', slides: [{ objectId: 's1' }], masters: [{ objectId: 'm1' }] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 405 }, { importCustomPageSize: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('slides.googleapis.com');
+  });
+
   it('reports the page size Slides actually created (EMU converted to points)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse(200, {
