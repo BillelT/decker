@@ -550,7 +550,8 @@ pagesRouter.get('/privacy', (_req, res) => {
         <h2 class="section__title">Service providers and who can access your data</h2>
         <p>Decker runs on a small set of providers that host the data described above. They process it only to run the service, under their own security certifications (such as SOC 2 and ISO 27001):</p>
         <ul>
-          <li><strong>Vercel</strong>: hosts Decker’s backend and the temporary exported images.</li>
+          <li><strong>Vercel</strong>: hosts Decker’s backend.</li>
+          <li><strong>Cloudflare</strong> (R2 storage): hosts the temporary exported images.</li>
           <li><strong>Upstash</strong>: hosts the database holding sessions and export jobs.</li>
           <li><strong>Google</strong>: sign-in, and the Slides and Drive APIs used to create your presentation.</li>
         </ul>
@@ -606,7 +607,7 @@ pagesRouter.get('/security', (_req, res) => {
         </ul>
 
         <h2 class="section__title">Infrastructure and standards</h2>
-        <p>Decker does not hold a security certification of its own. It runs on providers that do: Vercel (hosting and temporary image storage), Upstash (database) and Google (sign-in and Slides). They maintain independent certifications such as SOC 2 and ISO 27001. Secrets and keys are kept in the hosting provider’s encrypted environment settings, never in the plugin or in the source code.</p>
+        <p>Decker does not hold a security certification of its own. It runs on providers that do: Vercel (hosting), Cloudflare (temporary image storage), Upstash (database) and Google (sign-in and Slides). They maintain independent certifications such as SOC 2 and ISO 27001. Secrets and keys are kept in the hosting provider’s encrypted environment settings, never in the plugin or in the source code.</p>
 
         <h2 class="section__title">Updates</h2>
         <p>The plugin is published by its maintainer through Figma Community, and each new version goes through Figma’s review. The backend is deployed from the maintainer’s own repository to Vercel. Security fixes are shipped as soon as they are ready.</p>
