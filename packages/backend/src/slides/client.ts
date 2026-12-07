@@ -81,6 +81,8 @@ export async function createPresentation(
   masterTitle?: LayoutPlaceholder;
   masterBody?: LayoutPlaceholder;
   layouts: NativeLayout[];
+  /** Taille de page réellement créée par Slides (peut différer de celle demandée, voir plus bas). */
+  pageSizePt?: { widthPt: number; heightPt: number };
 }> {
   // Le pageSize (comme le ratio d'aspect de la présentation entière) ne se
   // règle qu'à la création — la Slides API n'a aucune requête batchUpdate
@@ -112,6 +114,7 @@ export async function createPresentation(
     slides: { objectId: string }[];
     masters: PageWithElements[];
     layouts?: PageWithElements[];
+    pageSize?: { width?: { magnitude?: number; unit?: string }; height?: { magnitude?: number; unit?: string } };
   }>(
     accessToken,
     '/presentations',
@@ -146,7 +149,16 @@ export async function createPresentation(
   }));
   const masterTitleElement = (body.masters[0]?.pageElements ?? []).find((el) => el.shape?.placeholder?.type === 'TITLE');
   const masterBodyElement = (body.masters[0]?.pageElements ?? []).find((el) => el.shape?.placeholder?.type === 'BODY');
+  // La doc de `presentations.create` précise que les champs autres que le
+  // titre sont ignorés : Slides peut donc créer du 16:9 (720x405pt) même
+  // quand un autre `pageSize` a été demandé. On renvoie la taille réelle
+  // pour que le mapper place le contenu dans la page qui existe vraiment.
+  const toPt = (d?: { magnitude?: number; unit?: string }): number | undefined =>
+    d?.magnitude === undefined ? undefined : d.unit === 'PT' ? d.magnitude : d.magnitude / 12700;
+  const actualWidthPt = toPt(body.pageSize?.width);
+  const actualHeightPt = toPt(body.pageSize?.height);
   return {
+    ...(actualWidthPt && actualHeightPt ? { pageSizePt: { widthPt: actualWidthPt, heightPt: actualHeightPt } } : {}),
     presentationId: body.presentationId,
     firstSlideObjectId: body.slides[0].objectId,
     masterObjectId: body.masters[0].objectId,

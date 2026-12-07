@@ -94,6 +94,31 @@ describe('runExportJob / retryExportJob', () => {
     expect(mockedApplyBatch).toHaveBeenCalledTimes(3);
   });
 
+  it('maps onto the page Slides really created when it ignored the requested page size', async () => {
+    // Slides a renvoyé du 16:9 alors que la frame 4:3 demandait 720x540 : le contenu
+    // doit être calé sur 720x405, et la reprise doit voir la même taille.
+    mockedCreatePresentation.mockResolvedValue({
+      presentationId: 'pres-size',
+      firstSlideObjectId: 'default-slide',
+      masterObjectId: 'master-0',
+      masterAndLayoutElementIds: [],
+      masterPlaceholderIds: [],
+      layouts: [],
+      pageSizePt: { widthPt: 720, heightPt: 405 },
+    });
+    mockedApplyBatch.mockImplementation(async (_token, _presId, batch) => {
+      if (batch.sourceSlideId === 'slideB') throw new Error('Slides API 500 on batchUpdate');
+      return {};
+    });
+
+    const doc = { ...buildDoc(['slideA', 'slideB']), slideSize: { widthPt: 720, heightPt: 540 } };
+    const job = await createJob('run-page-size', doc.slides.map((s) => s.sourceNodeId), doc);
+
+    await runExportJob(job, doc, 'token', () => '', UNCALIBRATED_DEFAULTS);
+
+    expect((await getJob('run-page-size'))?.doc?.slideSize).toEqual({ widthPt: 720, heightPt: 405 });
+  });
+
   it('retryExportJob only replays the still-failing batch, and leaves already-applied slides untouched', async () => {
     mockedCreatePresentation.mockResolvedValue({ presentationId: 'pres-3', firstSlideObjectId: 'default-slide', masterObjectId: 'master-0', masterAndLayoutElementIds: [], masterPlaceholderIds: [], layouts: [] });
     mockedApplyBatch.mockImplementation(async (_token, _presId, batch) => {

@@ -91,6 +91,22 @@ describe('createPresentation', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('reports the page size Slides actually created (EMU converted to points)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse(200, {
+        presentationId: 'p1',
+        slides: [{ objectId: 's1' }],
+        masters: [{ objectId: 'm1' }],
+        pageSize: { width: { magnitude: 9144000, unit: 'EMU' }, height: { magnitude: 5143500, unit: 'EMU' } },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 });
+
+    expect(result.pageSizePt).toEqual({ widthPt: 720, heightPt: 405 });
+  });
+
   it('collects the default page elements of the master and of every layout', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse(200, {

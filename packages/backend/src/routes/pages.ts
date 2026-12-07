@@ -552,7 +552,7 @@ pagesRouter.get('/privacy', (_req, res) => {
         <ul>
           <li><strong>Vercel</strong>: hosts Decker’s backend.</li>
           <li><strong>Cloudflare</strong> (R2 storage): hosts the temporary exported images.</li>
-          <li><strong>Upstash</strong>: hosts the database holding sessions and export jobs.</li>
+          <li><strong>Upstash</strong>: hosts the database holding sessions and export jobs, on AWS in N. Virginia (United States).</li>
           <li><strong>Google</strong>: sign-in, and the Slides and Drive APIs used to create your presentation.</li>
         </ul>
         <p>Decker is maintained by one person, who is the only one with access to this infrastructure. There is no admin dashboard to browse user content. Security practices and how to report a vulnerability are described on the <a class="text-link" href="${SITE_URL}/security">Security page</a>.</p>

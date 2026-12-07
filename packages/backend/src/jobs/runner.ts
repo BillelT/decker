@@ -77,6 +77,9 @@ export async function runExportJob(
       return;
     }
 
+    // Document réellement mappé : sa taille de slide est alignée sur la page
+    // que Slides a créée (voir plus bas), pas sur celle qu'on avait demandée.
+    let workDoc = doc;
     let presentationId = doc.targetPresentationId;
     let defaultSlideObjectId: string | undefined;
     let masterObjectId: string | undefined;
@@ -86,6 +89,14 @@ export async function runExportJob(
     if (!presentationId) {
       const created = await createPresentation(accessToken, doc.presentationTitle, doc.slideSize);
       presentationId = created.presentationId;
+      const actual = created.pageSizePt;
+      if (actual && (Math.abs(actual.widthPt - doc.slideSize.widthPt) > 0.5 || Math.abs(actual.heightPt - doc.slideSize.heightPt) > 0.5)) {
+        // Slides a ignoré le pageSize demandé (souvent du 16:9 par défaut) :
+        // sans ce recalage, le contenu mis à l'échelle d'une page 4:3
+        // déborde de la vraie page, plus basse. On le cale sur la vraie page
+        // (bandes vides possibles, mais plus rien ne dépasse).
+        workDoc = { ...doc, slideSize: actual };
+      }
       defaultSlideObjectId = created.firstSlideObjectId;
       masterObjectId = created.masterObjectId;
       // Mode template : chaque frame est écrite sur un layout natif, ses
@@ -95,7 +106,7 @@ export async function runExportJob(
       if (isTemplate) {
         templateLayouts = {
           layouts: created.layouts,
-          plan: planTemplateLayouts(doc.slides, created.layouts, doc.masterSlideId),
+          plan: planTemplateLayouts(workDoc.slides, created.layouts, workDoc.masterSlideId),
           masterPlaceholderIds: created.masterPlaceholderIds,
           masterTitle: created.masterTitle,
           masterBody: created.masterBody,
@@ -104,10 +115,11 @@ export async function runExportJob(
       // Persisté sur le job (pas seulement gardé en variable locale) : sans
       // ça, `retryExportJob` n'a aucun moyen de reconstruire le lot thème
       // via `mapDocumentToBatches` en cas de reprise (audit 2026-08).
-      await updateJob(job.id, { presentationId, presentationUrl: presentationUrl(presentationId), masterObjectId, templateLayouts });
+      // `doc` repart avec le job si sa taille a été recalée : la reprise doit mapper sur la même page.
+      await updateJob(job.id, { presentationId, presentationUrl: presentationUrl(presentationId), masterObjectId, templateLayouts, ...(workDoc !== doc ? { doc: workDoc } : {}) });
     }
 
-    const batches = mapDocumentToBatches(doc, resolveAssetUrl, calibration, masterObjectId, templateLayouts);
+    const batches = mapDocumentToBatches(workDoc, resolveAssetUrl, calibration, masterObjectId, templateLayouts);
     // Spec §5.4 : une slide = un lot indivisible ; on applique lot par lot
     // (chunkBatchesForApi ne serait utile que si l'API supportait la fusion
     // de plusieurs slides dans un seul batchUpdate sans risque partiel —
