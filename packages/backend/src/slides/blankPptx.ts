@@ -1,5 +1,6 @@
 /**
- * Génère un .pptx minimal (une slide vierge) à une taille de page donnée.
+ * Génère un .pptx minimal à une taille de page donnée : une slide vierge
+ * (mode deck) ou un thème avec les layouts prédéfinis de Slides (mode template).
  *
  * Pourquoi : la Slides API ne sait pas choisir la taille de page
  * (`presentations.create` ignore `pageSize`, et aucune requête batchUpdate ne
@@ -57,10 +58,109 @@ export function pageSizeEmu(widthPt: number, heightPt: number): { cx: number; cy
   return { cx: clamp(widthPt), cy: clamp(heightPt) };
 }
 
-function pptxParts(widthPt: number, heightPt: number): Record<string, string> {
+type Kind = 'blank' | 'template';
+
+interface Ph {
+  type: 'title' | 'ctrTitle' | 'subTitle' | 'body';
+  idx?: number;
+  /** x, y, largeur, hauteur en fraction de la page. */
+  box: [number, number, number, number];
+  text: string;
+}
+
+/** Les layouts prédéfinis de Slides, avec leurs noms d'API (`layoutProperties.name`) : le mode template s'appuie dessus. */
+const TEMPLATE_LAYOUTS: { name: string; phs: Ph[] }[] = [
+  {
+    name: 'TITLE',
+    phs: [
+      { type: 'ctrTitle', box: [0.1, 0.25, 0.8, 0.28], text: 'Title' },
+      { type: 'subTitle', idx: 1, box: [0.1, 0.55, 0.8, 0.15], text: 'Subtitle' },
+    ],
+  },
+  { name: 'SECTION_HEADER', phs: [{ type: 'title', box: [0.1, 0.38, 0.8, 0.24], text: 'Section title' }] },
+  {
+    name: 'TITLE_AND_BODY',
+    phs: [
+      { type: 'title', box: [0.06, 0.05, 0.88, 0.17], text: 'Title' },
+      { type: 'body', idx: 1, box: [0.06, 0.25, 0.88, 0.62], text: 'Body' },
+    ],
+  },
+  {
+    name: 'TITLE_AND_TWO_COLUMNS',
+    phs: [
+      { type: 'title', box: [0.06, 0.05, 0.88, 0.17], text: 'Title' },
+      { type: 'body', idx: 1, box: [0.06, 0.25, 0.42, 0.62], text: 'Left column' },
+      { type: 'body', idx: 2, box: [0.52, 0.25, 0.42, 0.62], text: 'Right column' },
+    ],
+  },
+  { name: 'TITLE_ONLY', phs: [{ type: 'title', box: [0.06, 0.05, 0.88, 0.17], text: 'Title' }] },
+  {
+    name: 'ONE_COLUMN_TEXT',
+    phs: [
+      { type: 'title', box: [0.3, 0.1, 0.4, 0.17], text: 'Title' },
+      { type: 'body', idx: 1, box: [0.3, 0.3, 0.4, 0.58], text: 'Body' },
+    ],
+  },
+  { name: 'MAIN_POINT', phs: [{ type: 'title', box: [0.06, 0.2, 0.88, 0.6], text: 'Main point' }] },
+  {
+    name: 'SECTION_TITLE_AND_DESCRIPTION',
+    phs: [
+      { type: 'title', box: [0.06, 0.2, 0.4, 0.6], text: 'Section title' },
+      { type: 'subTitle', idx: 1, box: [0.54, 0.2, 0.4, 0.6], text: 'Description' },
+    ],
+  },
+  { name: 'CAPTION_ONLY', phs: [{ type: 'body', idx: 1, box: [0.06, 0.78, 0.88, 0.14], text: 'Caption' }] },
+  {
+    name: 'BIG_NUMBER',
+    phs: [
+      { type: 'title', box: [0.1, 0.2, 0.8, 0.38], text: 'Big number' },
+      { type: 'body', idx: 1, box: [0.1, 0.6, 0.8, 0.2], text: 'Label' },
+    ],
+  },
+  { name: 'BLANK', phs: [] },
+];
+
+function phXml(ph: Ph, id: number, cx: number, cy: number): string {
+  const [fx, fy, fw, fh] = ph.box;
+  const idxAttr = ph.idx === undefined ? '' : ` idx="${ph.idx}"`;
+  return (
+    `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${ph.type} ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="${ph.type}"${idxAttr}/></p:nvPr></p:nvSpPr>` +
+    `<p:spPr><a:xfrm><a:off x="${Math.round(fx * cx)}" y="${Math.round(fy * cy)}"/><a:ext cx="${Math.round(fw * cx)}" cy="${Math.round(fh * cy)}"/></a:xfrm></p:spPr>` +
+    `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>${ph.text}</a:t></a:r></a:p></p:txBody></p:sp>`
+  );
+}
+
+const treeOf = (shapes: string): string => EMPTY_TREE.replace('</p:spTree>', `${shapes}</p:spTree>`);
+
+/** Master du template : titre, corps (sans puces) et numéro de slide, comme le Master prédéfini de Slides. */
+function templateMasterXml(cx: number, cy: number, ns: string, layoutCount: number): string {
+  const slideNumber =
+    `<p:sp><p:nvSpPr><p:cNvPr id="9" name="Slide Number"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldNum" sz="quarter" idx="4"/></p:nvPr></p:nvSpPr>` +
+    `<p:spPr><a:xfrm><a:off x="${Math.round(0.88 * cx)}" y="${Math.round(0.93 * cy)}"/><a:ext cx="${Math.round(0.08 * cx)}" cy="${Math.round(0.05 * cy)}"/></a:xfrm></p:spPr>` +
+    '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>#</a:t></a:fld></a:p></p:txBody></p:sp>';
+  const shapes =
+    phXml({ type: 'title', box: [0.06, 0.05, 0.88, 0.17], text: 'Title' }, 2, cx, cy) +
+    phXml({ type: 'body', idx: 1, box: [0.06, 0.25, 0.88, 0.62], text: 'Body' }, 3, cx, cy) +
+    slideNumber;
+  const layoutIds = Array.from({ length: layoutCount }, (_, i) => `<p:sldLayoutId id="${2147483649 + i}" r:id="rId${i + 1}"/>`).join('');
+  const fill = '<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>';
+  return (
+    XML_HEAD +
+    `<p:sldMaster ${ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>${treeOf(shapes)}</p:cSld>` +
+    '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>' +
+    `<p:sldLayoutIdLst>${layoutIds}</p:sldLayoutIdLst>` +
+    `<p:txStyles><p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="3600">${fill}<a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle>` +
+    `<p:bodyStyle><a:lvl1pPr marL="0" indent="0"><a:buNone/><a:defRPr sz="1800">${fill}<a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:bodyStyle>` +
+    `<p:otherStyle><a:lvl1pPr><a:defRPr sz="1800">${fill}<a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>`
+  );
+}
+
+function pptxParts(widthPt: number, heightPt: number, kind: Kind): Record<string, string> {
   const { cx, cy } = pageSizeEmu(widthPt, heightPt);
   const ns = `xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}"`;
-  return {
+  const layouts = kind === 'template' ? TEMPLATE_LAYOUTS : [TEMPLATE_LAYOUTS[TEMPLATE_LAYOUTS.length - 1]];
+  const layoutCount = layouts.length;
+  const parts: Record<string, string> = {
     '[Content_Types].xml':
       XML_HEAD +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -68,7 +168,9 @@ function pptxParts(widthPt: number, heightPt: number): Record<string, string> {
       '<Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>' +
       '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>' +
-      '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>' +
+      layouts
+        .map((_, i) => `<Override PartName="/ppt/slideLayouts/slideLayout${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>`)
+        .join('') +
       '<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>' +
       '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' +
       '</Types>',
@@ -84,23 +186,30 @@ function pptxParts(widthPt: number, heightPt: number): Record<string, string> {
       { id: 'rId3', type: 'theme', target: 'theme/theme1.xml' },
     ]),
     'ppt/slideMasters/slideMaster1.xml':
-      XML_HEAD +
-      `<p:sldMaster ${ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>${EMPTY_TREE}</p:cSld>` +
-      '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>' +
-      '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>',
+      kind === 'template'
+        ? templateMasterXml(cx, cy, ns, layoutCount)
+        : XML_HEAD +
+          `<p:sldMaster ${ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>${EMPTY_TREE}</p:cSld>` +
+          '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>' +
+          '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>',
     'ppt/slideMasters/_rels/slideMaster1.xml.rels': rels([
-      { id: 'rId1', type: 'slideLayout', target: '../slideLayouts/slideLayout1.xml' },
-      { id: 'rId2', type: 'theme', target: '../theme/theme1.xml' },
+      ...layouts.map((_, i) => ({ id: `rId${i + 1}`, type: 'slideLayout', target: `../slideLayouts/slideLayout${i + 1}.xml` })),
+      { id: `rId${layoutCount + 1}`, type: 'theme', target: '../theme/theme1.xml' },
     ]),
-    'ppt/slideLayouts/slideLayout1.xml':
-      XML_HEAD +
-      `<p:sldLayout ${ns} type="blank" preserve="1"><p:cSld name="Blank">${EMPTY_TREE}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`,
-    'ppt/slideLayouts/_rels/slideLayout1.xml.rels': rels([{ id: 'rId1', type: 'slideMaster', target: '../slideMasters/slideMaster1.xml' }]),
+    // La slide par défaut reprend le premier layout (« Titre » en template, « Vide » en deck), comme à la création native.
     'ppt/slides/slide1.xml':
       XML_HEAD + `<p:sld ${ns}><p:cSld>${EMPTY_TREE}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`,
     'ppt/slides/_rels/slide1.xml.rels': rels([{ id: 'rId1', type: 'slideLayout', target: '../slideLayouts/slideLayout1.xml' }]),
     'ppt/theme/theme1.xml': THEME,
   };
+  layouts.forEach((layout, i) => {
+    const shapes = layout.phs.map((ph, j) => phXml(ph, j + 2, cx, cy)).join('');
+    const typeAttr = layout.name === 'BLANK' ? ' type="blank"' : '';
+    parts[`ppt/slideLayouts/slideLayout${i + 1}.xml`] =
+      XML_HEAD + `<p:sldLayout ${ns}${typeAttr} preserve="1"><p:cSld name="${layout.name}">${treeOf(shapes)}</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`;
+    parts[`ppt/slideLayouts/_rels/slideLayout${i + 1}.xml.rels`] = rels([{ id: 'rId1', type: 'slideMaster', target: '../slideMasters/slideMaster1.xml' }]);
+  });
+  return parts;
 }
 
 const CRC_TABLE = (() => {
@@ -165,7 +274,12 @@ function zipStored(files: Record<string, string>): Buffer {
   return Buffer.concat([...locals, ...centrals, end]);
 }
 
-/** .pptx d'une slide vierge (layout « Blank ») à la taille de page demandée, en points. */
+/** .pptx d'une slide vierge (layout « BLANK ») à la taille de page demandée, en points. */
 export function buildBlankPptx(widthPt: number, heightPt: number): Buffer {
-  return zipStored(pptxParts(widthPt, heightPt));
+  return zipStored(pptxParts(widthPt, heightPt, 'blank'));
+}
+
+/** .pptx d'un thème avec les layouts prédéfinis de Slides, à la taille de page demandée, en points. */
+export function buildTemplatePptx(widthPt: number, heightPt: number): Buffer {
+  return zipStored(pptxParts(widthPt, heightPt, 'template'));
 }

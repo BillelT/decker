@@ -87,7 +87,7 @@ export async function runExportJob(
     const isTemplate = doc.kind === 'template' || !!doc.theme;
 
     if (!presentationId) {
-      const created = await createPresentation(accessToken, doc.presentationTitle, doc.slideSize, { importCustomPageSize: !isTemplate });
+      const created = await createPresentation(accessToken, doc.presentationTitle, doc.slideSize, { importCustomPageSize: isTemplate ? (process.env.ENABLE_CUSTOM_PAGE_SIZE_TEMPLATE ? 'template' : undefined) : 'deck' });
       presentationId = created.presentationId;
       const actual = created.pageSizePt;
       if (actual && (Math.abs(actual.widthPt - doc.slideSize.widthPt) > 0.5 || Math.abs(actual.heightPt - doc.slideSize.heightPt) > 0.5)) {
@@ -157,7 +157,7 @@ export async function runExportJob(
       const used = new Set(Object.values(templateLayouts.plan).map((a) => a.layoutId));
       const keepBlank = doc.slides.some((slide) => slide.sourceNodeId !== doc.masterSlideId && !templateLayouts!.plan[slide.sourceNodeId]);
       for (const layout of templateLayouts.layouts) {
-        if (used.has(layout.objectId) || (keepBlank && layout.name === 'BLANK')) continue;
+        if (used.has(layout.objectId) || (keepBlank && layout.name.toUpperCase() === 'BLANK')) continue;
         await applyBatch(accessToken, presentationId, { sourceSlideId: '__layout__', requests: [{ deleteObject: { objectId: layout.objectId } }] }).catch(() => undefined);
       }
       // Puis le numéro de slide du Master : plus aucun layout restant ne

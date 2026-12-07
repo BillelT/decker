@@ -1,6 +1,6 @@
 import type { RequestBatch, SlidesRequest } from '../mapper/index.js';
 import type { LayoutPlaceholder, NativeLayout } from '../mapper/templateLayouts.js';
-import { buildBlankPptx } from './blankPptx.js';
+import { buildBlankPptx, buildTemplatePptx } from './blankPptx.js';
 
 const API_BASE = 'https://slides.googleapis.com/v1';
 const RETRYABLE_STATUS = new Set([429, 500, 503]);
@@ -85,12 +85,17 @@ function needsCustomPageSize(size: { widthPt: number; heightPt: number }): boole
  * `presentations.create` ne sait pas faire. Le fichier appartient à l'app, le
  * scope `drive.file` suffit. Renvoie l'id de la présentation créée.
  */
-async function importBlankPresentation(accessToken: string, title: string, size: { widthPt: number; heightPt: number }): Promise<string> {
+async function importBlankPresentation(
+  accessToken: string,
+  title: string,
+  size: { widthPt: number; heightPt: number },
+  kind: 'deck' | 'template',
+): Promise<string> {
   const boundary = `decker-${Math.random().toString(36).slice(2)}`;
   const metadata = JSON.stringify({ name: title, mimeType: SLIDES_MIME });
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${PPTX_MIME}\r\n\r\n`),
-    buildBlankPptx(size.widthPt, size.heightPt),
+    kind === 'template' ? buildTemplatePptx(size.widthPt, size.heightPt) : buildBlankPptx(size.widthPt, size.heightPt),
     Buffer.from(`\r\n--${boundary}--`),
   ]);
   return withRetry(async () => {
@@ -114,10 +119,11 @@ async function tryImportWithPageSize<T extends { slides: { objectId: string }[];
   accessToken: string,
   title: string,
   size: { widthPt: number; heightPt: number },
+  kind: 'deck' | 'template',
 ): Promise<T | undefined> {
   let fileId: string | undefined;
   try {
-    fileId = await importBlankPresentation(accessToken, title, size);
+    fileId = await importBlankPresentation(accessToken, title, size, kind);
     const body = await callApi<T>(accessToken, `/presentations/${fileId}`, { method: 'GET' });
     if (body.slides.length === 0 || body.masters.length === 0) throw new Error('imported presentation has no slide or master');
     return body;
@@ -136,7 +142,7 @@ export async function createPresentation(
   accessToken: string,
   title: string,
   pageSizePt?: { widthPt: number; heightPt: number },
-  options: { importCustomPageSize?: boolean } = {},
+  options: { importCustomPageSize?: 'deck' | 'template' } = {},
 ): Promise<{
   presentationId: string;
   firstSlideObjectId: string;
@@ -182,12 +188,13 @@ export async function createPresentation(
     pageSize?: { width?: { magnitude?: number; unit?: string }; height?: { magnitude?: number; unit?: string } };
   };
   // Page de taille personnalisée : seule la conversion d'un .pptx par Drive
-  // la respecte (voir `importBlankPresentation`). Réservé au mode deck, dont
-  // les slides s'écrivent sur un layout vide ; en cas d'échec quel qu'il
-  // soit, on retombe sur la création native (page 16:9 + recalage du runner).
+  // la respecte (voir `importBlankPresentation`). Mode deck : un layout vide.
+  // Mode template : le jeu de layouts prédéfinis de Slides, recréé dans le
+  // .pptx. En cas d'échec quel qu'il soit, on retombe sur la création native
+  // (page 16:9 + recalage du runner).
   let body: PresentationBody | undefined;
   if (options.importCustomPageSize && pageSizePt && needsCustomPageSize(pageSizePt) && !process.env.DISABLE_CUSTOM_PAGE_SIZE) {
-    body = await tryImportWithPageSize(accessToken, title, pageSizePt);
+    body = await tryImportWithPageSize(accessToken, title, pageSizePt, options.importCustomPageSize);
   }
   if (!body) {
     body = await callApi<PresentationBody>(

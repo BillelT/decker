@@ -101,7 +101,7 @@ describe('createPresentation', () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { id: 'p-import' })).mockResolvedValueOnce(jsonResponse(200, created));
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: true });
+    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: 'deck' });
 
     expect(String(fetchMock.mock.calls[0][0])).toContain('upload/drive/v3/files');
     expect(String(fetchMock.mock.calls[1][0])).toContain('/presentations/p-import');
@@ -117,17 +117,29 @@ describe('createPresentation', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: true });
+    const result = await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: 'deck' });
 
     expect(result.presentationId).toBe('p-native');
     expect(String(fetchMock.mock.calls[1][0])).toContain('slides.googleapis.com/v1/presentations');
+  });
+
+  it('imports the predefined layouts when asked for a template', async () => {
+    const created = { presentationId: 'p-tpl', slides: [{ objectId: 's1' }], masters: [{ objectId: 'm1' }], layouts: [{ objectId: 'l1', layoutProperties: { name: 'TITLE' } }] };
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, { id: 'p-tpl' })).mockResolvedValueOnce(jsonResponse(200, created));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await createPresentation('token', 'My template', { widthPt: 720, heightPt: 540 }, { importCustomPageSize: 'template' });
+
+    const uploaded = Buffer.from((fetchMock.mock.calls[0][1] as RequestInit).body as Buffer).toString('latin1');
+    expect(uploaded).toContain('name="TITLE_AND_BODY"');
+    expect(result.layouts.map((l) => l.name)).toEqual(['TITLE']);
   });
 
   it('does not import for a 16:9 page', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, { presentationId: 'p1', slides: [{ objectId: 's1' }], masters: [{ objectId: 'm1' }] }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 405 }, { importCustomPageSize: true });
+    await createPresentation('token', 'My deck', { widthPt: 720, heightPt: 405 }, { importCustomPageSize: 'deck' });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0][0])).toContain('slides.googleapis.com');
