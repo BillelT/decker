@@ -1,3 +1,4 @@
+import { thumbRatioStyle } from './frameLabels.js';
 import { Select } from './Select.js';
 import { useEffect } from 'preact/hooks';
 import { logEntryFlag, logEntryTagText, logEntryTooltip } from './logEntryFlag.js';
@@ -384,6 +385,7 @@ export function TemplatePanel({
                       ? 'This layout has issues to fix. Open it to see the details.'
                       : undefined
                 }
+                style={thumbRatioStyle(layout)}
               >
                 {layout.previewDataUrl && <img src={layout.previewDataUrl} alt={layout.name} draggable={false} />}
                 {/* Comme dans Slides : le premier layout est le Master dès

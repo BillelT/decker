@@ -5957,6 +5957,7 @@ html.f2s-skin--modern .f2s-btn.f2s-btn--primary.f2s-btn--has-chevron:has(.f2s-bt
               onKeyDown: (e3) => onThumbKeyDown(e3, id),
               "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
               title: failure ? `Export failed: ${failure}` : layout.blocking ? "This layout has issues to fix. Open it to see the details." : void 0,
+              style: thumbRatioStyle(layout),
               children: [
                 layout.previewDataUrl && /* @__PURE__ */ u3("img", { src: layout.previewDataUrl, alt: layout.name, draggable: false }),
                 index === 0 && order.length >= 2 && /* @__PURE__ */ u3("span", { className: "f2s-frame-tag f2s-frame-tag--master", children: "Master" }),
