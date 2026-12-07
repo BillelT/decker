@@ -162,6 +162,8 @@ export async function runExportJob(
     await updateJob(job.id, {
       status: anyFailed ? 'failed' : 'done',
       error: anyFailed ? failureSummary(failedSlideNames, 'failed') : undefined,
+      // Export réussi : plus rien à reprendre, on ne garde pas le contenu du design.
+      ...(anyFailed ? {} : { doc: undefined }),
     });
   } catch (err) {
     await updateJob(job.id, { status: 'failed', error: (err as Error).message });
@@ -220,6 +222,8 @@ export async function retryExportJob(
     await updateJob(job.id, {
       status: stillFailed ? 'failed' : 'done',
       error: stillFailed ? failureSummary(failedSlideNames, 'still failing') : undefined,
+      // Reprise terminée sans échec : le contenu du design n'a plus de raison d'être conservé.
+      ...(stillFailed ? {} : { doc: undefined }),
     });
   } catch (err) {
     await updateJob(job.id, { status: 'failed', error: (err as Error).message });

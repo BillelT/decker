@@ -6,6 +6,9 @@ measures already in place in the backend service.
 
 ## Reporting a vulnerability
 
+This policy is also published at
+https://decker.billeltighidet.fr/security.
+
 If you find a security issue in Decker (the Figma plugin or its backend
 at `decker-gamma.vercel.app`), please report it privately
 rather than opening a public GitHub issue:
@@ -32,9 +35,10 @@ addressed.
   server-side; never stored in plaintext.
 - **Session cookie** is `HttpOnly`, `Secure`, `SameSite=None` — not
   readable from client-side JavaScript.
-- **Time-limited storage**: exported design data kept only long enough to
-  retry a failed export (24h), temporary asset URLs expire after 1 hour,
-  and uploaded assets are deleted from storage once an export completes.
+- **Time-limited storage**: exported design content is deleted as soon as
+  an export succeeds, and kept at most 24h when slides fail so that they
+  can be retried. Temporary asset URLs expire after 1 hour, and uploaded
+  assets are deleted from storage once an export completes.
 - **No third-party network access**: the plugin's `networkAccess` in
   `manifest.json` only allows requests to Decker's own backend — no
   analytics, trackers, or third-party services.

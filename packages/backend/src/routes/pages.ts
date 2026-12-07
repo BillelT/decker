@@ -57,6 +57,8 @@ const HERO_TITLE_LINES_JS = `(function () {
 export const pagesRouter = Router();
 
 const LAST_UPDATED = 'September 1, 2026';
+const PRIVACY_LAST_UPDATED = 'December 7, 2026';
+const SECURITY_LAST_UPDATED = 'December 7, 2026';
 const CONTACT_EMAIL = 'b.tighidet0@gmail.com';
 /** Absolue plutôt que relative sur tous les liens vers /privacy et /terms : le check Google Branding ("App Homepage" guidance) compare cette URL telle quelle à celle configurée sur l'écran de consentement OAuth, et une URL relative comme "/privacy" risque de ne pas matcher. */
 const SITE_URL = 'https://decker.billeltighidet.fr';
@@ -336,6 +338,7 @@ function footer(): string {
     <p class="footer__note">Decker doesn’t set cookies or collect personal data beyond what’s needed to run an export.</p>
     <nav class="footer__legal" aria-label="Legal">
       <a class="nav-link" href="/privacy">Privacy Policy</a>
+      <a class="nav-link" href="/security">Security</a>
       <a class="nav-link" href="/terms">Terms of Use</a>
     </nav>
   </div>
@@ -508,7 +511,7 @@ pagesRouter.get('/privacy', (_req, res) => {
     <div class="legal">
       <section class="section">
         <h1 class="section__title section__title--page">Privacy Policy</h1>
-        <p class="meta">Last updated: ${LAST_UPDATED}</p>
+        <p class="meta">Last updated: ${PRIVACY_LAST_UPDATED}</p>
 
         <h2 class="section__title">What Decker does</h2>
         <p>Decker is a Figma plugin that converts a Figma design into a Google Slides presentation. To create that presentation in your Google account, Decker asks you to sign in with your Google account (OAuth).</p>
@@ -519,8 +522,11 @@ pagesRouter.get('/privacy', (_req, res) => {
           <li><strong>Email address</strong>: used only to display, inside the plugin, which Google account is currently connected.</li>
         </ul>
 
+        <h2 class="section__title">Figma data Decker receives</h2>
+        <p>When you start an export, the plugin sends the content of the frames you selected to Decker’s backend: text, layout, styles and images. It is used only to build the presentation you asked for, and for nothing else. Decker does not read any other part of your Figma file.</p>
+
         <h2 class="section__title">What Decker doesn’t do</h2>
-        <p>Decker does not collect any data for analytics, advertising, or resale purposes. Decker does not sell or transfer Google user data to third parties, and does not use Google user data to train or improve AI/ML models, whether generalized or personalized. No third party has access to your data. The only processing performed is the strict technical minimum described below, needed to run the export you request.</p>
+        <p>Decker does not collect any data for analytics, advertising, or resale purposes. Decker does not sell or transfer Google user data to third parties, and does not use Google user data to train or improve AI/ML models, whether generalized or personalized. Decker does not share your data with anyone other than the service providers listed below, which only host it. The only processing performed is the strict technical minimum described below, needed to run the export you request.</p>
 
         <h2 class="section__title">How Decker protects your data</h2>
         <ul>
@@ -535,10 +541,20 @@ pagesRouter.get('/privacy', (_req, res) => {
         <ul>
           <li><strong>Google refresh token and account email</strong>: kept encrypted for up to 90 days of inactivity so you don’t have to sign in again for every export, and deleted immediately when you sign out of the plugin or disconnect Decker from <a class="text-link" href="https://myaccount.google.com/permissions" target="_blank" rel="${REL_THIRD_PARTY}">myaccount.google.com/permissions</a>. An inactive session expires and is deleted automatically after 90 days.</li>
           <li><strong>Exported images</strong>: hosted only for the duration of the export and automatically deleted within at most 1 hour of being generated, whether or not the export succeeds.</li>
+          <li><strong>Design content sent for export</strong> (text, layout and styles of the selected frames): deleted as soon as the export succeeds. If some slides fail, it is kept for up to 24 hours so that you can retry them, then deleted automatically.</li>
           <li><strong>Export job status</strong> (progress/result of a single export): automatically deleted after 24 hours.</li>
           <li><strong>Sign-in state</strong> (temporary OAuth data used only while you’re completing the Google sign-in flow): automatically deleted after 10 minutes.</li>
           <li>You can request deletion of any data Decker holds about you at any time, in addition to disconnecting Decker from your Google account. See Contact below.</li>
         </ul>
+
+        <h2 class="section__title">Service providers and who can access your data</h2>
+        <p>Decker runs on a small set of providers that host the data described above. They process it only to run the service, under their own security certifications (such as SOC 2 and ISO 27001):</p>
+        <ul>
+          <li><strong>Vercel</strong>: hosts Decker’s backend and the temporary exported images.</li>
+          <li><strong>Upstash</strong>: hosts the database holding sessions and export jobs.</li>
+          <li><strong>Google</strong>: sign-in, and the Slides and Drive APIs used to create your presentation.</li>
+        </ul>
+        <p>Decker is maintained by one person, who is the only one with access to this infrastructure. There is no admin dashboard to browse user content. Security practices and how to report a vulnerability are described on the <a class="text-link" href="${SITE_URL}/security">Security page</a>.</p>
 
         <h2 class="section__title">Contact</h2>
         <p>For any question about your data or a deletion request, write to <a class="text-link" href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.</p>
@@ -550,6 +566,58 @@ pagesRouter.get('/privacy', (_req, res) => {
       title: 'Decker: Privacy Policy',
       description: 'How Decker, a free Figma-to-Google-Slides plugin, handles your data.',
       path: '/privacy',
+      jsonLdType: 'WebPage',
+      main,
+    }),
+  );
+});
+
+pagesRouter.get('/security', (_req, res) => {
+  const main = `
+    <div class="legal">
+      <section class="section">
+        <h1 class="section__title section__title--page">Security</h1>
+        <p class="meta">Last updated: ${SECURITY_LAST_UPDATED}</p>
+        <p>Decker is a free Figma plugin that creates a Google Slides presentation from your design. It is maintained by one person. This page describes how Decker protects your data and how to report a security issue.</p>
+
+        <h2 class="section__title">Reporting a vulnerability</h2>
+        <p>Report security issues privately by email to <a class="text-link" href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>, rather than in a public issue. Include the steps to reproduce, the affected component (the plugin or an endpoint of the backend) and the impact if you know it.</p>
+        <ul>
+          <li><strong>Acknowledgement</strong>: within a few business days.</li>
+          <li><strong>Handling</strong>: each report is reproduced, rated by impact and fixed. Security fixes take priority over new features. There is no fixed deadline, as this is a solo-maintained project.</li>
+          <li><strong>Disclosure</strong>: please wait until the issue is fixed before disclosing it publicly. Good-faith research is welcome.</li>
+        </ul>
+
+        <h2 class="section__title">Data handling</h2>
+        <ul>
+          <li><strong>Minimal data</strong>: only the frames you choose to export are sent, only to build your presentation. See the <a class="text-link" href="${SITE_URL}/privacy">Privacy Policy</a> for what is kept and for how long.</li>
+          <li><strong>Short retention</strong>: exported images are deleted within 1 hour. Design content is deleted as soon as an export succeeds, or after 24 hours at most when slides fail and can be retried.</li>
+          <li><strong>No analytics or third-party trackers</strong>: the plugin can only contact Decker’s own backend, as enforced by its Figma network permissions.</li>
+        </ul>
+
+        <h2 class="section__title">Authentication and access</h2>
+        <ul>
+          <li><strong>Google OAuth 2.0 with PKCE</strong>: Decker never sees or stores your Google password.</li>
+          <li><strong>Narrow Google scopes</strong>: <code>drive.file</code> (only the files Decker creates) and your email address. No broader Drive or Slides access.</li>
+          <li><strong>Encrypted tokens</strong>: your Google refresh token is encrypted with AES-256-GCM before it is stored.</li>
+          <li><strong>Protected session</strong>: the session cookie is <code>HttpOnly</code> and <code>Secure</code>, so page scripts cannot read it.</li>
+          <li><strong>Encryption in transit</strong>: all connections use HTTPS/TLS.</li>
+          <li><strong>Sign out and revoke</strong>: signing out of the plugin deletes your session immediately. You can also revoke Decker at any time from <a class="text-link" href="https://myaccount.google.com/permissions" target="_blank" rel="${REL_THIRD_PARTY}">myaccount.google.com/permissions</a>.</li>
+        </ul>
+
+        <h2 class="section__title">Infrastructure and standards</h2>
+        <p>Decker does not hold a security certification of its own. It runs on providers that do: Vercel (hosting and temporary image storage), Upstash (database) and Google (sign-in and Slides). They maintain independent certifications such as SOC 2 and ISO 27001. Secrets and keys are kept in the hosting provider’s encrypted environment settings, never in the plugin or in the source code.</p>
+
+        <h2 class="section__title">Updates</h2>
+        <p>The plugin is published by its maintainer through Figma Community, and each new version goes through Figma’s review. The backend is deployed from the maintainer’s own repository to Vercel. Security fixes are shipped as soon as they are ready.</p>
+      </section>
+    </div>
+  `;
+  res.type('html').send(
+    shell({
+      title: 'Decker: Security',
+      description: 'How Decker, a free Figma-to-Google-Slides plugin, protects your data, and how to report a vulnerability.',
+      path: '/security',
       jsonLdType: 'WebPage',
       main,
     }),
@@ -605,7 +673,7 @@ pagesRouter.get('/robots.txt', (_req, res) => {
 });
 
 pagesRouter.get('/sitemap.xml', (_req, res) => {
-  const urls = ['/', '/privacy', '/terms'];
+  const urls = ['/', '/privacy', '/security', '/terms'];
   const body = urls.map((u) => `  <url><loc>${SITE_URL}${u}</loc></url>`).join('\n');
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`);
 });
