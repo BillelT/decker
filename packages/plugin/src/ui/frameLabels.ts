@@ -17,3 +17,16 @@ export function displayFrameName(name: string): string {
   }
   return name;
 }
+
+/** Ratio d'une vignette quand la frame n'a pas de taille exploitable : le 16:9 par défaut de Slides. */
+const DEFAULT_THUMB_RATIO = 16 / 9;
+
+/**
+ * Variable CSS `--f2s-thumb-ratio` d'une vignette du rail : le ratio de la frame
+ * elle-même, pour que la vignette épouse son aperçu au lieu de poser des bandes
+ * autour dans un cadre 16:9 que le rendu final n'a pas.
+ */
+export function thumbRatioStyle(frame: { width: number; height: number }): Record<string, string> {
+  const ratio = frame.width > 0 && frame.height > 0 ? frame.width / frame.height : DEFAULT_THUMB_RATIO;
+  return { '--f2s-thumb-ratio': String(ratio) };
+}

@@ -1369,8 +1369,13 @@ html .f2s-btn.f2s-btn--primary.f2s-btn--has-chevron:has(.f2s-btn-chevron:hover):
   border-radius: 8px;
   border: 2.5px solid transparent;
   background: var(--color-surface-muted);
-  aspect-ratio: 16 / 9;
-  width: 100%;
+  /* Ratio de la frame elle-même (`--f2s-thumb-ratio`, posé par le rail) : la
+     vignette épouse son aperçu, sans bandes. Le 16:9 ne sert que de repli.
+     La largeur est plafonnée pour qu'une frame portrait ne devienne pas
+     plus haute que ~160px, et la vignette se centre dans le rail. */
+  aspect-ratio: var(--f2s-thumb-ratio, 16 / 9);
+  width: min(100%, calc(var(--f2s-thumb-ratio, 1.7778) * 160px));
+  margin-inline: auto;
   display: block;
   /* `clip` et non `hidden` : voir `.f2s-frame-name`. Un `overflow: hidden`
      sur la vignette bloquait le défilement du rail à la molette. */
@@ -1446,10 +1451,9 @@ html .f2s-btn.f2s-btn--primary.f2s-btn--has-chevron:has(.f2s-btn-chevron:hover):
 .f2s-frame-preview img {
   width: 100%;
   height: 100%;
-  /* `contain` plutôt que `cover` : les slots restent tous au même format
-     16:9 (rail cohérent), mais une frame portrait/carrée est montrée en
-     entier sur le fond de surface au lieu d'être tronquée par un cadrage
-     qui ne correspond ni à la frame ni au rendu Slides. */
+  /* `contain` : la vignette a le ratio de la frame, l'image la remplit donc
+     en entier ; `contain` ne sert que si l'aperçu arrive avec un ratio
+     légèrement différent (arrondi), sans jamais tronquer. */
   object-fit: contain;
   display: block;
   pointer-events: none;
@@ -4524,6 +4528,11 @@ html.f2s-skin--modern .f2s-btn.f2s-btn--primary.f2s-btn--has-chevron:has(.f2s-bt
     }
     return name;
   }
+  var DEFAULT_THUMB_RATIO = 16 / 9;
+  function thumbRatioStyle(frame) {
+    const ratio = frame.width > 0 && frame.height > 0 ? frame.width / frame.height : DEFAULT_THUMB_RATIO;
+    return { "--f2s-thumb-ratio": String(ratio) };
+  }
 
   // src/ui/logEntryFlag.ts
   var RASTERIZED_WARNING_CODES = /* @__PURE__ */ new Set([
@@ -5087,6 +5096,7 @@ html.f2s-skin--modern .f2s-btn.f2s-btn--primary.f2s-btn--has-chevron:has(.f2s-bt
               onKeyDown: (e3) => onThumbKeyDown(e3, id),
               "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
               title: failure ? `Export failed: ${failure}` : void 0,
+              style: thumbRatioStyle(f4),
               children: [
                 f4.previewDataUrl && /* @__PURE__ */ u3("img", { src: f4.previewDataUrl, alt: name, draggable: false }),
                 rasterCount > 0 && /* @__PURE__ */ u3("span", { className: "f2s-frame-badge f2s-tabular", children: [

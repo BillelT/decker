@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import { displayFrameName } from './frameLabels.js';
+import { displayFrameName, thumbRatioStyle } from './frameLabels.js';
 import { logEntryFlag, logEntryTagText, logEntryTooltip } from './logEntryFlag.js';
 import { usePacedExportCursor } from './pacedExportCursor.js';
 import { RetroExportPreview } from './RetroExportPreview.js';
@@ -181,6 +181,7 @@ export function DeckPanel({
                 onKeyDown={(e) => onThumbKeyDown(e, id)}
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                 title={failure ? `Export failed: ${failure}` : undefined}
+                style={thumbRatioStyle(f)}
               >
                 {f.previewDataUrl && <img src={f.previewDataUrl} alt={name} draggable={false} />}
                 {/* Même tag que les lignes "Rasterized" du rapport : rouge plein,
